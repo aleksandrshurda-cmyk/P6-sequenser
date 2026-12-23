@@ -9,12 +9,12 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Inspect and fix project (VERSION 9)
+      - name: Inspect and fix project (VERSION 10)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 9 ===')
+          print('=== FIX STEP VERSION 10 ===')
 
           init = ('settingsEvaluated { settings ->\n'
                   '    settings.pluginManagement {\n'
@@ -27,7 +27,7 @@ jobs:
                   '}\n')
           os.makedirs(os.path.expanduser('~/.gradle'), exist_ok=True)
           open(os.path.expanduser('~/.gradle/init.gradle'), 'w').write(init)
-          print('init.gradle written (plugin repositories forced)')
+          print('init.gradle written')
 
           gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
           print('GRADLE FILES:', gradle_files)
@@ -42,21 +42,20 @@ jobs:
                   code = re.sub(r'(?m)^\s*//.*$', '', text)
                   if 'androidx.appcompat' in code:
                       print(norm, ': appcompat already present')
-                      continue
-                  text = text.rstrip('\n') + (
-                      '\n\ndependencies {\n'
-                      '    implementation("androidx.appcompat:appcompat:1.6.1")\n'
-                      '    implementation("com.google.android.material:material:1.9.0")\n'
-                      '}\n')
+                  else:
+                      text = text.rstrip('\n') + (
+                          '\n\ndependencies {\n'
+                          '    implementation("androidx.appcompat:appcompat:1.6.1")\n'
+                          '    implementation("com.google.android.material:material:1.9.0")\n'
+                          '}\n')
+                      open(path, 'w', encoding='utf-8').write(text)
+                      print(norm, ': appcompat+material APPENDED')
               else:
                   new = re.sub(r'(?m)^.*implementation.*androidx\.appcompat.*\n?', '', text)
                   new = re.sub(r'(?m)^.*implementation.*com\.google\.android\.material.*\n?', '', new)
-                  if new == text:
-                      print(norm, ': clean')
-                      continue
-                  text = new
-                  print(norm, ': wrong dependency REMOVED')
-              open(path, 'w', encoding='utf-8').write(text)
+                  if new != text:
+                      open(path, 'w', encoding='utf-8').write(new)
+                      print(norm, ': wrong dependency REMOVED')
 
           gp = 'project/gradle.properties'
           lines = open(gp, encoding='utf-8').read().splitlines() if os.path.exists(gp) else []
@@ -99,28 +98,24 @@ jobs:
           sp = 'project/app/src/main/res/values/p6_fallback_styles.xml'
           os.makedirs(os.path.dirname(sp), exist_ok=True)
           open(sp, 'w', encoding='utf-8').write(styles)
-          print('fallback styles written to', sp)
+          print('fallback styles written')
 
+          FLAG = '-XXLanguage:+BreakContinueInInlineLambdas'
+          tail = ('\n// added by CI\n'
+                  'tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).configureEach {\n'
+                  '    kotlinOptions.freeCompilerArgs += "' + FLAG + '"\n'
+                  '}\n')
           for path in app_files:
               text = open(path, encoding='utf-8').read()
-              flag = '-XXLanguage:+BreakContinueInInlineLambdas'
-              if flag in text:
+              if FLAG in text:
+                  print(path, ': flag already present')
                   continue
-              line = f'        freeCompilerArgs += listOf("{flag}")\n'
-              k = text.find('kotlinOptions')
-              if k != -1:
-                  brace = text.find('{', k)
-                  end = text.find('\n', brace)
-                  text = text[:end + 1] + line + text[end + 1:]
-              elif re.search(r'(?m)^android\s*\{', text):
-                  a = re.search(r'(?m)^android\s*\{', text).start()
-                  brace = text.find('{', a)
-                  end = text.find('\n', brace)
-                  text = text[:end + 1] + '    kotlinOptions {\n' + line + '    }\n' + text[end + 1:]
-              else:
-                  text += '\nandroid {\n    kotlinOptions {\n' + line + '    }\n}\n'
-              open(path, 'w', encoding='utf-8').write(text)
-              print('compiler flag ensured in', path)
+              open(path, 'w', encoding='utf-8').write(text.rstrip('\n') + tail)
+              print(path, ': kotlin flag block APPENDED at end of file')
+
+          for path in app_files:
+              print('=== FINAL CONTENT of', path, '===')
+              print(open(path, encoding='utf-8').read())
 
           def show(path, start, end):
               if not os.path.exists(path):
