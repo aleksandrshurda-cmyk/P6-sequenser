@@ -7,29 +7,18 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Unzip project
-        run: |
-          unzip -o p6-sequencer.zip -d project
-          echo '--- что распаковалось: ---'
-          ls -la project
-          find project -maxdepth 3 | head -50
+        run: unzip -o p6-sequencer.zip -d project
 
-      - name: Fix project (VERSION 16)
+      - name: Fix project (VERSION 17)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 16 ===')
+          print('=== FIX STEP VERSION 17 ===')
 
           proj = 'project' if os.path.isdir('project') else '.'
-          print('BASE DIR:', proj)
-
           settings = sorted(glob.glob(proj + '/**/settings.gradle*', recursive=True))
-          print('SETTINGS FILES:', settings)
-
-          if settings:
-              root = os.path.dirname(settings[0])
-          else:
-              root = proj
+          root = os.path.dirname(settings[0]) if settings else proj
           print('PROJECT ROOT:', root)
 
           init = ('settingsEvaluated { settings ->\n'
@@ -46,7 +35,6 @@ jobs:
 
           gradle_files = glob.glob(root + '/**/build.gradle*', recursive=True)
           print('GRADLE FILES:', gradle_files)
-
           app_files = [p for p in gradle_files if '/app/build.gradle' in p.replace('\\', '/')]
           print('APP FILES:', app_files)
 
@@ -139,23 +127,22 @@ jobs:
           print('=== FIX STEP DONE ===')
           EOF
 
-      - name: Build APK (VERSION 16)
+      - name: Показ кода вокруг ошибок
         run: |
           cd project
           ROOT=$(find . -name 'settings.gradle*' | head -1 | xargs dirname)
-          echo "PROJECT ROOT: $ROOT"
           cd "$ROOT"
-          echo '===== BUILD STEP VERSION 16 ====='
-          set +e
+          echo '===== P6.kt строки 62-85 (ошибка на 71) ====='
+          sed -n '62,85p' app/src/main/java/com/p6studio/app/P6.kt | nl -ba -v62
+          echo '===== Seq.kt строки 60-95 (ошибка на 77) ====='
+          sed -n '60,95p' app/src/main/java/com/p6studio/app/Seq.kt | nl -ba -v60
+
+      - name: Build APK
+        run: |
+          cd project
+          ROOT=$(find . -name 'settings.gradle*' | head -1 | xargs dirname)
+          cd "$ROOT"
           if [ -x gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
-          GR=$?
-          echo '===== КОД: P6.kt (полный файл) ====='
-          cat -n app/src/main/java/com/p6studio/app/P6.kt
-          echo '===== КОД: Seq.kt (полный файл) ====='
-          cat -n app/src/main/java/com/p6studio/app/Seq.kt
-          echo '===== КОНЕЦ КОДА ====='
-          if [ $GR -ne 0 ]; then echo "СБОРКА УПАЛА, код $GR"; exit $GR; fi
-          echo 'СБОРКА УСПЕШНА'
 
       - uses: actions/upload-artifact@v4
         with:
