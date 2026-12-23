@@ -9,10 +9,110 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Show problem code
+      - name: Inspect and fix project (VERSION 7)
         run: |
           python3 - <<'EOF'
+          import glob, os, re
+
+          print('=== FIX STEP VERSION 7 ===')
+
+          gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
+          print('GRADLE FILES:', gradle_files)
+
+          app_files = [p for p in gradle_files if '/app/build.gradle' in p.replace('\\', '/')]
+          print('APP FILES:', app_files)
+
+          for path in gradle_files:
+              norm = path.replace('\\', '/')
+              text = open(path, encoding='utf-8').read()
+              if '/app/build.gradle' in norm:
+                  code = re.sub(r'(?m)^\s*//.*$', '', text)
+                  if 'androidx.appcompat' in code:
+                      print(norm, ': appcompat already present')
+                      continue
+                  text = text.rstrip('\n') + (
+                      '\n\ndependencies {\n'
+                      '    implementation("androidx.appcompat:appcompat:1.6.1")\n'
+                      '    implementation("com.google.android.material:material:1.9.0")\n'
+                      '}\n')
+              else:
+                  new = re.sub(r'(?m)^.*implementation.*androidx\.appcompat.*\n?', '', text)
+                  new = re.sub(r'(?m)^.*implementation.*com\.google\.android\.material.*\n?', '', new)
+                  if new == text:
+                      print(norm, ': clean')
+                      continue
+                  text = new
+                  print(norm, ': wrong dependency REMOVED')
+              open(path, 'w', encoding='utf-8').write(text)
+
+          gp = 'project/gradle.properties'
+          lines = open(gp, encoding='utf-8').read().splitlines() if os.path.exists(gp) else []
+          out, keys = [], set()
+          for line in lines:
+              key = line.split('=')[0].strip()
+              if key in ('android.useAndroidX', 'android.enableJetifier'):
+                  out.append(key + '=true'); keys.add(key)
+              else:
+                  out.append(line)
+          if 'android.useAndroidX' not in keys:
+              out.append('android.useAndroidX=true')
+          if 'android.enableJetifier' not in keys:
+              out.append('android.enableJetifier=true')
+          os.makedirs(os.path.dirname(gp), exist_ok=True)
+          open(gp, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+          print('gradle.properties: androidX flags ensured')
+
+          for path in glob.glob('project/**/*.xml', recursive=True):
+              text = open(path, encoding='utf-8').read()
+              if 'AppCompat' not in text:
+                  continue
+              new = re.sub(r'@style/(?:Base\.)?Theme\.AppCompat[^"<\s]*',
+                           '@android:style/Theme.Material.NoActionBar', text)
+              new = re.sub(r'(parent=")(?:Base\.)?Theme\.AppCompat[^"]*(")',
+                           r'\1android:Theme.Material.NoActionBar', new)
+              if new != text:
+                  open(path, 'w', encoding='utf-8').write(new)
+                  print(path, ': theme references fixed')
+
+          styles = ('<resources>\n'
+                    '    <style name="Base.Theme.AppCompat.DayNight.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
+                    '    <style name="Theme.AppCompat.DayNight.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
+                    '    <style name="Theme.AppCompat.Light.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
+                    '    <style name="Theme.AppCompat.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
+                    '    <style name="Base.Theme.AppCompat" parent="android:Theme.Material"/>\n'
+                    '    <style name="Theme.AppCompat" parent="android:Theme.Material"/>\n'
+                    '    <style name="Theme.AppCompat.Light" parent="android:Theme.Material.Light"/>\n'
+                    '    <style name="Theme.AppCompat.DayNight" parent="android:Theme.Material"/>\n'
+                    '</resources>\n')
+          sp = 'project/app/src/main/res/values/p6_fallback_styles.xml'
+          os.makedirs(os.path.dirname(sp), exist_ok=True)
+          open(sp, 'w', encoding='utf-8').write(styles)
+          print('fallback styles written to', sp)
+
+          for path in app_files:
+              text = open(path, encoding='utf-8').read()
+              flag = '-XXLanguage:+BreakContinueInInlineLambdas'
+              if flag in text:
+                  continue
+              line = f'        freeCompilerArgs += listOf("{flag}")\n'
+              k = text.find('kotlinOptions')
+              if k != -1:
+                  brace = text.find('{', k)
+                  end = text.find('\n', brace)
+                  text = text[:end + 1] + line + text[end + 1:]
+              elif re.search(r'(?m)^android\s*\{', text):
+                  a = re.search(r'(?m)^android\s*\{', text).start()
+                  brace = text.find('{', a)
+                  end = text.find('\n', brace)
+                  text = text[:end + 1] + '    kotlinOptions {\n' + line + '    }\n' + text[end + 1:]
+              else:
+                  text += '\nandroid {\n    kotlinOptions {\n' + line + '    }\n}\n'
+              open(path, 'w', encoding='utf-8').write(text)
+              print('compiler flag ensured in', path)
+
           def show(path, start, end):
+              if not os.path.exists(path):
+                  print('MISSING FILE:', path); return
               lines = open(path, encoding='utf-8').read().splitlines()
               print('===', path, 'lines', start, '-', end, '===')
               for n in range(start, min(end, len(lines)) + 1):
@@ -20,16 +120,7 @@ jobs:
 
           show('project/app/src/main/java/com/p6studio/app/P6.kt', 60, 110)
           show('project/app/src/main/java/com/p6studio/app/Seq.kt', 65, 90)
-
-          p = 'project/app/build.gradle.kts'
-          text = open(p, encoding='utf-8').read()
-          flag = '-XXLanguage:+BreakContinueInInlineLambdas'
-          if flag not in text:
-              text += ('\nandroid {\n    kotlinOptions {\n'
-                       f'        freeCompilerArgs += listOf("{flag}")\n'
-                       '    }\n}\n')
-              open(p, 'w', encoding='utf-8').write(text)
-              print('compiler flag added')
+          print('=== FIX STEP DONE ===')
           EOF
 
       - name: Build APK
