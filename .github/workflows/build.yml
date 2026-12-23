@@ -9,12 +9,12 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Inspect and fix project (VERSION 11)
+      - name: Inspect and fix project (VERSION 12)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 11 ===')
+          print('=== FIX STEP VERSION 12 ===')
 
           init = ('settingsEvaluated { settings ->\n'
                   '    settings.pluginManagement {\n'
