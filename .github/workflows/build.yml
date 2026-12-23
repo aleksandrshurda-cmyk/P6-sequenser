@@ -6,15 +6,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project
-        run: unzip -o p6-sequencer.zip -d project
-
-      - name: Inspect and fix project (VERSION 12)
+      - name: Fix project (VERSION 15)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 12 ===')
+          print('=== FIX STEP VERSION 15 ===')
 
           init = ('settingsEvaluated { settings ->\n'
                   '    settings.pluginManagement {\n'
@@ -27,11 +24,9 @@ jobs:
                   '}\n')
           os.makedirs(os.path.expanduser('~/.gradle'), exist_ok=True)
           open(os.path.expanduser('~/.gradle/init.gradle'), 'w').write(init)
-          print('init.gradle written')
 
           gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
           print('GRADLE FILES:', gradle_files)
-
           app_files = [p for p in gradle_files if '/app/build.gradle' in p.replace('\\', '/')]
           print('APP FILES:', app_files)
 
@@ -89,8 +84,6 @@ jobs:
           for path in glob.glob('project/**/res/values*/*.xml', recursive=True):
               for m in re.finditer(r'<style\s+name="([^"]+)"', open(path, encoding='utf-8').read()):
                   existing_styles.add(m.group(1))
-          print('STYLES already defined:', sorted(existing_styles))
-
           candidates = [
               ('Base.Theme.AppCompat.DayNight.NoActionBar', 'android:Theme.Material.NoActionBar'),
               ('Theme.AppCompat.DayNight.NoActionBar', 'android:Theme.Material.NoActionBar'),
@@ -109,8 +102,6 @@ jobs:
               os.makedirs(os.path.dirname(sp), exist_ok=True)
               open(sp, 'w', encoding='utf-8').write('<resources>\n' + body + '</resources>\n')
               print('fallback styles written for missing ones only')
-          else:
-              print('no fallback styles needed — all exist')
 
           FLAG = '-XXLanguage:+BreakContinueInInlineLambdas'
           tail = ('\n// added by CI\n'
@@ -123,25 +114,25 @@ jobs:
                   print(path, ': flag already present')
                   continue
               open(path, 'w', encoding='utf-8').write(text.rstrip('\n') + tail)
-              print(path, ': kotlin flag block APPENDED at end of file')
+              print(path, ': kotlin flag block APPENDED')
 
-          def show(path, start, end):
-              if not os.path.exists(path):
-                  print('MISSING FILE:', path); return
-              lines = open(path, encoding='utf-8').read().splitlines()
-              print('===', path, 'lines', start, '-', end, '===')
-              for n in range(start, min(end, len(lines)) + 1):
-                  print(f'{n}: {lines[n-1]}')
-
-          show('project/app/src/main/java/com/p6studio/app/P6.kt', 60, 110)
-          show('project/app/src/main/java/com/p6studio/app/Seq.kt', 65, 90)
           print('=== FIX STEP DONE ===')
           EOF
 
-      - name: Build APK
+      - name: Build APK (VERSION 15)
         run: |
           cd project
+          echo '===== BUILD STEP VERSION 15 ====='
+          set +e
           if [ -x gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
+          GR=$?
+          echo '===== КОД: P6.kt (полный файл) ====='
+          cat -n app/src/main/java/com/p6studio/app/P6.kt
+          echo '===== КОД: Seq.kt (полный файл) ====='
+          cat -n app/src/main/java/com/p6studio/app/Seq.kt
+          echo '===== КОНЕЦ КОДА ====='
+          if [ $GR -ne 0 ]; then echo "СБОРКА УПАЛА, код $GR"; exit $GR; fi
+          echo 'СБОРКА УСПЕШНА'
 
       - uses: actions/upload-artifact@v4
         with:
