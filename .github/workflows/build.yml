@@ -9,12 +9,12 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Fix project (VERSION 18)
+      - name: Fix project (VERSION 19)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 18 ===')
+          print('=== FIX STEP VERSION 19 ===')
 
           proj = 'project' if os.path.isdir('project') else '.'
           settings = sorted(glob.glob(proj + '/**/settings.gradle*', recursive=True))
@@ -34,9 +34,8 @@ jobs:
           open(os.path.expanduser('~/.gradle/init.gradle'), 'w').write(init)
 
           gradle_files = glob.glob(root + '/**/build.gradle*', recursive=True)
-          print('GRADLE FILES:', gradle_files)
           app_files = [p for p in gradle_files if '/app/build.gradle' in p.replace('\\', '/')]
-          print('APP FILES:', app_files)
+          print('GRADLE FILES:', gradle_files)
 
           for path in gradle_files:
               norm = path.replace('\\', '/')
@@ -124,6 +123,29 @@ jobs:
               open(path, 'w', encoding='utf-8').write(text.rstrip('\n') + tail)
               print(path, ': kotlin flag block APPENDED')
 
+          def patch(path, old, new, label):
+              text = open(path, encoding='utf-8').read()
+              if new in text:
+                  print(path, ':', label, 'already applied')
+                  return
+              if old in text:
+                  open(path, 'w', encoding='utf-8').write(text.replace(old, new))
+                  print(path, ':', label, 'PATCHED')
+              else:
+                  print(path, ':', label, 'PATTERN NOT FOUND!')
+
+          for path in glob.glob(root + '/**/P6.kt', recursive=True):
+              patch(path,
+                    'if (!opened) {',
+                    'if (opened == null) {',
+                    'P6.kt:71 null-check fix')
+
+          for path in glob.glob(root + '/**/Seq.kt', recursive=True):
+              patch(path,
+                    '60000.0 / bpm / 4.0',
+                    '(60000.0 / bpm / 4.0).toLong()',
+                    'Seq.kt:77 toLong fix')
+
           print('=== FIX STEP DONE ===')
           EOF
 
@@ -132,11 +154,10 @@ jobs:
           cd project
           ROOT=$(find . -name 'settings.gradle*' | head -1 | xargs dirname)
           cd "$ROOT"
-          echo '===== КОД ДЛЯ АЛИСЫ: P6.kt строки 62-85 ====='
-          sed -n '62,85p' app/src/main/java/com/p6studio/app/P6.kt | nl -ba -v62
-          echo '===== КОД ДЛЯ АЛИСЫ: Seq.kt строки 60-95 ====='
-          sed -n '60,95p' app/src/main/java/com/p6studio/app/Seq.kt | nl -ba -v60
-          echo '===== КОНЕЦ КОДА ДЛЯ АЛИСЫ ====='
+          echo '===== ПРОВЕРКА ПРАВОК ====='
+          grep -n 'opened == null' app/src/main/java/com/p6studio/app/P6.kt || echo 'P6.kt: правка НЕ применилась!'
+          grep -n 'toLong()' app/src/main/java/com/p6studio/app/Seq.kt || echo 'Seq.kt: правка НЕ применилась!'
+          echo '===== КОНЕЦ ПРОВЕРКИ ====='
           if [ -x gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
 
       - uses: actions/upload-artifact@v4
