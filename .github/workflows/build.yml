@@ -9,35 +9,45 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Fix missing libraries
+      - name: Inspect and fix project
         run: |
           python3 - <<'EOF'
-          import glob
+          import glob, re
 
-          snippet_groovy = ("    implementation 'androidx.appcompat:appcompat:1.6.1'\n"
-                            "    implementation 'com.google.android.material:material:1.9.0'\n")
-          snippet_kts = ('    implementation("androidx.appcompat:appcompat:1.6.1")\n'
-                         '    implementation("com.google.android.material:material:1.9.0")\n')
+          gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
+          print('GRADLE FILES:', gradle_files)
 
-          paths = glob.glob('project/app/build.gradle*')
-          if not paths:
-              paths = [p for p in glob.glob('project/**/build.gradle*', recursive=True) if p.count('/') >= 2]
+          GROOVY = "    implementation 'androidx.appcompat:appcompat:1.6.1'\n"
+          KTS = '    implementation("androidx.appcompat:appcompat:1.6.1")\n'
 
-          for path in paths:
+          for path in gradle_files:
               text = open(path, encoding='utf-8').read()
-              if 'androidx.appcompat' in text:
-                  print(path, '- libraries already listed')
+              code = re.sub(r'(?m)^\s*//.*$', '', text)
+              if re.search(r'implementation\s*[("]*androidx\.appcompat', code):
+                  print(path, ': appcompat already present')
                   continue
-              snippet = snippet_kts if path.endswith('.kts') else snippet_groovy
-              idx = max(text.rfind('dependencies {'), text.rfind('dependencies{'))
+              snippet = KTS if path.endswith('.kts') else GROOVY
+              idx = text.rfind('dependencies')
               if idx == -1:
-                  text += '\ndependencies {\n' + snippet + '}\n'
+                  text = text + '\ndependencies {\n' + snippet + '}\n'
               else:
-                  line_end = text.find('\n', idx)
-                  line_end = len(text) if line_end == -1 else line_end
-                  text = text[:line_end + 1] + snippet + text[line_end + 1:]
+                  end = text.find('\n', idx)
+                  end = len(text) if end == -1 else end
+                  text = text[:end + 1] + snippet + text[end + 1:]
               open(path, 'w', encoding='utf-8').write(text)
-              print(path, '- libraries added')
+              print(path, ': appcompat ADDED')
+
+          for path in glob.glob('project/**/*.xml', recursive=True):
+              text = open(path, encoding='utf-8').read()
+              if 'AppCompat' not in text:
+                  continue
+              new = re.sub(r'@style/(?:Base\.)?Theme\.AppCompat[^"<\s]*',
+                           '@android:style/Theme.Material.NoActionBar', text)
+              new = re.sub(r'(parent=")(?:Base\.)?Theme\.AppCompat[^"]*(")',
+                           r'\1android:Theme.Material.NoActionBar\2', new)
+              if new != text:
+                  open(path, 'w', encoding='utf-8').write(new)
+                  print(path, ': theme references fixed')
           EOF
 
       - name: Build APK
