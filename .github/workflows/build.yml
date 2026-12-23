@@ -9,12 +9,12 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Inspect and fix project (VERSION 10)
+      - name: Inspect and fix project (VERSION 11)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 10 ===')
+          print('=== FIX STEP VERSION 11 ===')
 
           init = ('settingsEvaluated { settings ->\n'
                   '    settings.pluginManagement {\n'
@@ -85,20 +85,32 @@ jobs:
                   open(path, 'w', encoding='utf-8').write(new)
                   print(path, ': theme references fixed')
 
-          styles = ('<resources>\n'
-                    '    <style name="Base.Theme.AppCompat.DayNight.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
-                    '    <style name="Theme.AppCompat.DayNight.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
-                    '    <style name="Theme.AppCompat.Light.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
-                    '    <style name="Theme.AppCompat.NoActionBar" parent="android:Theme.Material.NoActionBar"/>\n'
-                    '    <style name="Base.Theme.AppCompat" parent="android:Theme.Material"/>\n'
-                    '    <style name="Theme.AppCompat" parent="android:Theme.Material"/>\n'
-                    '    <style name="Theme.AppCompat.Light" parent="android:Theme.Material.Light"/>\n'
-                    '    <style name="Theme.AppCompat.DayNight" parent="android:Theme.Material"/>\n'
-                    '</resources>\n')
-          sp = 'project/app/src/main/res/values/p6_fallback_styles.xml'
-          os.makedirs(os.path.dirname(sp), exist_ok=True)
-          open(sp, 'w', encoding='utf-8').write(styles)
-          print('fallback styles written')
+          existing_styles = set()
+          for path in glob.glob('project/**/res/values*/*.xml', recursive=True):
+              for m in re.finditer(r'<style\s+name="([^"]+)"', open(path, encoding='utf-8').read()):
+                  existing_styles.add(m.group(1))
+          print('STYLES already defined:', sorted(existing_styles))
+
+          candidates = [
+              ('Base.Theme.AppCompat.DayNight.NoActionBar', 'android:Theme.Material.NoActionBar'),
+              ('Theme.AppCompat.DayNight.NoActionBar', 'android:Theme.Material.NoActionBar'),
+              ('Theme.AppCompat.Light.NoActionBar', 'android:Theme.Material.NoActionBar'),
+              ('Theme.AppCompat.NoActionBar', 'android:Theme.Material.NoActionBar'),
+              ('Base.Theme.AppCompat', 'android:Theme.Material'),
+              ('Theme.AppCompat', 'android:Theme.Material'),
+              ('Theme.AppCompat.Light', 'android:Theme.Material.Light'),
+              ('Theme.AppCompat.DayNight', 'android:Theme.Material'),
+          ]
+          body = ''.join(
+              f'    <style name="{n}" parent="{p}"/>\n'
+              for n, p in candidates if n not in existing_styles)
+          if body:
+              sp = 'project/app/src/main/res/values/p6_fallback_styles.xml'
+              os.makedirs(os.path.dirname(sp), exist_ok=True)
+              open(sp, 'w', encoding='utf-8').write('<resources>\n' + body + '</resources>\n')
+              print('fallback styles written for missing ones only')
+          else:
+              print('no fallback styles needed — all exist')
 
           FLAG = '-XXLanguage:+BreakContinueInInlineLambdas'
           tail = ('\n// added by CI\n'
@@ -112,10 +124,6 @@ jobs:
                   continue
               open(path, 'w', encoding='utf-8').write(text.rstrip('\n') + tail)
               print(path, ': kotlin flag block APPENDED at end of file')
-
-          for path in app_files:
-              print('=== FINAL CONTENT of', path, '===')
-              print(open(path, encoding='utf-8').read())
 
           def show(path, start, end):
               if not os.path.exists(path):
