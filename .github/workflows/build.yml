@@ -5,8 +5,46 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip p6-sequencer.zip -d project
-      - run: cd project && gradle assembleDebug
+
+      - name: Unzip project
+        run: unzip -o p6-sequencer.zip -d project
+
+      - name: Fix missing libraries
+        run: |
+          python3 - <<'EOF'
+          import glob
+
+          snippet_groovy = ("    implementation 'androidx.appcompat:appcompat:1.6.1'\n"
+                            "    implementation 'com.google.android.material:material:1.9.0'\n")
+          snippet_kts = ('    implementation("androidx.appcompat:appcompat:1.6.1")\n'
+                         '    implementation("com.google.android.material:material:1.9.0")\n')
+
+          paths = glob.glob('project/app/build.gradle*')
+          if not paths:
+              paths = [p for p in glob.glob('project/**/build.gradle*', recursive=True) if p.count('/') >= 2]
+
+          for path in paths:
+              text = open(path, encoding='utf-8').read()
+              if 'androidx.appcompat' in text:
+                  print(path, '- libraries already listed')
+                  continue
+              snippet = snippet_kts if path.endswith('.kts') else snippet_groovy
+              idx = max(text.rfind('dependencies {'), text.rfind('dependencies{'))
+              if idx == -1:
+                  text += '\ndependencies {\n' + snippet + '}\n'
+              else:
+                  line_end = text.find('\n', idx)
+                  line_end = len(text) if line_end == -1 else line_end
+                  text = text[:line_end + 1] + snippet + text[line_end + 1:]
+              open(path, 'w', encoding='utf-8').write(text)
+              print(path, '- libraries added')
+          EOF
+
+      - name: Build APK
+        run: |
+          cd project
+          if [ -x gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: p6-sequencer-apk
