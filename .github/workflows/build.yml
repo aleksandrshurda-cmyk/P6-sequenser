@@ -9,12 +9,37 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Inspect and fix project (VERSION 7)
+      - name: Inspect and fix project (VERSION 8)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 7 ===')
+          print('=== FIX STEP VERSION 8 ===')
+
+          for p in ('project/settings.gradle.kts', 'project/settings.gradle',
+                    'project/build.gradle.kts', 'project/build.gradle'):
+              if os.path.exists(p):
+                  print('=== CONTENT of', p, '===')
+                  print(open(p, encoding='utf-8').read()[:1500])
+
+          init = ('settingsEvaluated { settings ->\n'
+                  '    settings.pluginManagement {\n'
+                  '        repositories {\n'
+                  '            google()\n'
+                  '            mavenCentral()\n'
+                  '            gradlePluginPortal()\n'
+                  '        }\n'
+                  '    }\n'
+                  '}\n'
+                  'allprojects {\n'
+                  '    repositories {\n'
+                  '        google()\n'
+                  '        mavenCentral()\n'
+                  '    }\n'
+                  '}\n')
+          os.makedirs(os.path.expanduser('~/.gradle'), exist_ok=True)
+          open(os.path.expanduser('~/.gradle/init.gradle'), 'w').write(init)
+          print('init.gradle written (repositories forced)')
 
           gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
           print('GRADLE FILES:', gradle_files)
@@ -58,7 +83,6 @@ jobs:
               out.append('android.useAndroidX=true')
           if 'android.enableJetifier' not in keys:
               out.append('android.enableJetifier=true')
-          os.makedirs(os.path.dirname(gp), exist_ok=True)
           open(gp, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
           print('gradle.properties: androidX flags ensured')
 
@@ -69,7 +93,7 @@ jobs:
               new = re.sub(r'@style/(?:Base\.)?Theme\.AppCompat[^"<\s]*',
                            '@android:style/Theme.Material.NoActionBar', text)
               new = re.sub(r'(parent=")(?:Base\.)?Theme\.AppCompat[^"]*(")',
-                           r'\1android:Theme.Material.NoActionBar', new)
+                           r'\1android:Theme.Material.NoActionBar\2', new)
               if new != text:
                   open(path, 'w', encoding='utf-8').write(new)
                   print(path, ': theme references fixed')
