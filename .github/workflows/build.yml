@@ -9,12 +9,12 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Fix project (VERSION 17)
+      - name: Fix project (VERSION 18)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 17 ===')
+          print('=== FIX STEP VERSION 18 ===')
 
           proj = 'project' if os.path.isdir('project') else '.'
           settings = sorted(glob.glob(proj + '/**/settings.gradle*', recursive=True))
@@ -127,21 +127,16 @@ jobs:
           print('=== FIX STEP DONE ===')
           EOF
 
-      - name: Показ кода вокруг ошибок
-        run: |
-          cd project
-          ROOT=$(find . -name 'settings.gradle*' | head -1 | xargs dirname)
-          cd "$ROOT"
-          echo '===== P6.kt строки 62-85 (ошибка на 71) ====='
-          sed -n '62,85p' app/src/main/java/com/p6studio/app/P6.kt | nl -ba -v62
-          echo '===== Seq.kt строки 60-95 (ошибка на 77) ====='
-          sed -n '60,95p' app/src/main/java/com/p6studio/app/Seq.kt | nl -ba -v60
-
       - name: Build APK
         run: |
           cd project
           ROOT=$(find . -name 'settings.gradle*' | head -1 | xargs dirname)
           cd "$ROOT"
+          echo '===== КОД ДЛЯ АЛИСЫ: P6.kt строки 62-85 ====='
+          sed -n '62,85p' app/src/main/java/com/p6studio/app/P6.kt | nl -ba -v62
+          echo '===== КОД ДЛЯ АЛИСЫ: Seq.kt строки 60-95 ====='
+          sed -n '60,95p' app/src/main/java/com/p6studio/app/Seq.kt | nl -ba -v60
+          echo '===== КОНЕЦ КОДА ДЛЯ АЛИСЫ ====='
           if [ -x gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
 
       - uses: actions/upload-artifact@v4
