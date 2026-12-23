@@ -17,25 +17,37 @@ jobs:
           gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
           print('GRADLE FILES:', gradle_files)
 
-          GROOVY = "    implementation 'androidx.appcompat:appcompat:1.6.1'\n"
-          KTS = '    implementation("androidx.appcompat:appcompat:1.6.1")\n'
-
           for path in gradle_files:
+              norm = path.replace('\\', '/')
               text = open(path, encoding='utf-8').read()
-              code = re.sub(r'(?m)^\s*//.*$', '', text)
-              if re.search(r'implementation\s*[("]*androidx\.appcompat', code):
-                  print(path, ': appcompat already present')
-                  continue
-              snippet = KTS if path.endswith('.kts') else GROOVY
-              idx = text.rfind('dependencies')
-              if idx == -1:
-                  text = text + '\ndependencies {\n' + snippet + '}\n'
+              print('=== CONTENT of', norm, '===')
+              print(text[:800])
+
+              if re.search(r'/app/build\.gradle', norm):
+                  code = re.sub(r'(?m)^\s*//.*$', '', text)
+                  if re.search(r'implementation\s*[("]*androidx\.appcompat', code):
+                      print(norm, ': appcompat already present')
+                      continue
+                  snippet = ('    implementation("androidx.appcompat:appcompat:1.6.1")\n'
+                             if norm.endswith('.kts') else
+                             "    implementation 'androidx.appcompat:appcompat:1.6.1'\n")
+                  idx = text.rfind('dependencies')
+                  if idx == -1:
+                      text = text + '\ndependencies {\n' + snippet + '}\n'
+                  else:
+                      end = text.find('\n', idx)
+                      end = len(text) if end == -1 else end
+                      text = text[:end + 1] + snippet + text[end + 1:]
+                  open(path, 'w', encoding='utf-8').write(text)
+                  print(norm, ': appcompat ADDED')
               else:
-                  end = text.find('\n', idx)
-                  end = len(text) if end == -1 else end
-                  text = text[:end + 1] + snippet + text[end + 1:]
-              open(path, 'w', encoding='utf-8').write(text)
-              print(path, ': appcompat ADDED')
+                  new = re.sub(r'(?m)^.*implementation.*androidx\.appcompat.*\n?', '', text)
+                  new = re.sub(r'(?m)^.*implementation.*com\.google\.android\.material.*\n?', '', new)
+                  if new != text:
+                      open(path, 'w', encoding='utf-8').write(new)
+                      print(norm, ': wrong dependency REMOVED')
+                  else:
+                      print(norm, ': clean')
 
           for path in glob.glob('project/**/*.xml', recursive=True):
               text = open(path, encoding='utf-8').read()
