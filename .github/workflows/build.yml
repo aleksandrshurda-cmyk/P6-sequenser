@@ -9,57 +9,27 @@ jobs:
       - name: Unzip project
         run: unzip -o p6-sequencer.zip -d project
 
-      - name: Inspect and fix project
+      - name: Show problem code
         run: |
           python3 - <<'EOF'
-          import glob, re
+          def show(path, start, end):
+              lines = open(path, encoding='utf-8').read().splitlines()
+              print('===', path, 'lines', start, '-', end, '===')
+              for n in range(start, min(end, len(lines)) + 1):
+                  print(f'{n}: {lines[n-1]}')
 
-          gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
-          print('GRADLE FILES:', gradle_files)
+          show('project/app/src/main/java/com/p6studio/app/P6.kt', 60, 110)
+          show('project/app/src/main/java/com/p6studio/app/Seq.kt', 65, 90)
 
-          for path in gradle_files:
-              norm = path.replace('\\', '/')
-              text = open(path, encoding='utf-8').read()
-              print('=== CONTENT of', norm, '===')
-              print(text[:800])
-
-              if re.search(r'/app/build\.gradle', norm):
-                  code = re.sub(r'(?m)^\s*//.*$', '', text)
-                  if re.search(r'implementation\s*[("]*androidx\.appcompat', code):
-                      print(norm, ': appcompat already present')
-                      continue
-                  snippet = ('    implementation("androidx.appcompat:appcompat:1.6.1")\n'
-                             if norm.endswith('.kts') else
-                             "    implementation 'androidx.appcompat:appcompat:1.6.1'\n")
-                  idx = text.rfind('dependencies')
-                  if idx == -1:
-                      text = text + '\ndependencies {\n' + snippet + '}\n'
-                  else:
-                      end = text.find('\n', idx)
-                      end = len(text) if end == -1 else end
-                      text = text[:end + 1] + snippet + text[end + 1:]
-                  open(path, 'w', encoding='utf-8').write(text)
-                  print(norm, ': appcompat ADDED')
-              else:
-                  new = re.sub(r'(?m)^.*implementation.*androidx\.appcompat.*\n?', '', text)
-                  new = re.sub(r'(?m)^.*implementation.*com\.google\.android\.material.*\n?', '', new)
-                  if new != text:
-                      open(path, 'w', encoding='utf-8').write(new)
-                      print(norm, ': wrong dependency REMOVED')
-                  else:
-                      print(norm, ': clean')
-
-          for path in glob.glob('project/**/*.xml', recursive=True):
-              text = open(path, encoding='utf-8').read()
-              if 'AppCompat' not in text:
-                  continue
-              new = re.sub(r'@style/(?:Base\.)?Theme\.AppCompat[^"<\s]*',
-                           '@android:style/Theme.Material.NoActionBar', text)
-              new = re.sub(r'(parent=")(?:Base\.)?Theme\.AppCompat[^"]*(")',
-                           r'\1android:Theme.Material.NoActionBar\2', new)
-              if new != text:
-                  open(path, 'w', encoding='utf-8').write(new)
-                  print(path, ': theme references fixed')
+          p = 'project/app/build.gradle.kts'
+          text = open(p, encoding='utf-8').read()
+          flag = '-XXLanguage:+BreakContinueInInlineLambdas'
+          if flag not in text:
+              text += ('\nandroid {\n    kotlinOptions {\n'
+                       f'        freeCompilerArgs += listOf("{flag}")\n'
+                       '    }\n}\n')
+              open(p, 'w', encoding='utf-8').write(text)
+              print('compiler flag added')
           EOF
 
       - name: Build APK
