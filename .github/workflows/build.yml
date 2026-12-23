@@ -6,12 +6,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix project (VERSION 15)
+      - name: Unzip project
+        run: |
+          unzip -o p6-sequencer.zip -d project
+          echo '--- что распаковалось: ---'
+          ls -la project
+          find project -maxdepth 3 | head -50
+
+      - name: Fix project (VERSION 16)
         run: |
           python3 - <<'EOF'
           import glob, os, re
 
-          print('=== FIX STEP VERSION 15 ===')
+          print('=== FIX STEP VERSION 16 ===')
+
+          proj = 'project' if os.path.isdir('project') else '.'
+          print('BASE DIR:', proj)
+
+          settings = sorted(glob.glob(proj + '/**/settings.gradle*', recursive=True))
+          print('SETTINGS FILES:', settings)
+
+          if settings:
+              root = os.path.dirname(settings[0])
+          else:
+              root = proj
+          print('PROJECT ROOT:', root)
 
           init = ('settingsEvaluated { settings ->\n'
                   '    settings.pluginManagement {\n'
@@ -25,8 +44,9 @@ jobs:
           os.makedirs(os.path.expanduser('~/.gradle'), exist_ok=True)
           open(os.path.expanduser('~/.gradle/init.gradle'), 'w').write(init)
 
-          gradle_files = glob.glob('project/**/build.gradle*', recursive=True)
+          gradle_files = glob.glob(root + '/**/build.gradle*', recursive=True)
           print('GRADLE FILES:', gradle_files)
+
           app_files = [p for p in gradle_files if '/app/build.gradle' in p.replace('\\', '/')]
           print('APP FILES:', app_files)
 
@@ -52,7 +72,7 @@ jobs:
                       open(path, 'w', encoding='utf-8').write(new)
                       print(norm, ': wrong dependency REMOVED')
 
-          gp = 'project/gradle.properties'
+          gp = os.path.join(root, 'gradle.properties')
           lines = open(gp, encoding='utf-8').read().splitlines() if os.path.exists(gp) else []
           out, keys = [], set()
           for line in lines:
@@ -68,7 +88,7 @@ jobs:
           open(gp, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
           print('gradle.properties: androidX flags ensured')
 
-          for path in glob.glob('project/**/*.xml', recursive=True):
+          for path in glob.glob(root + '/**/*.xml', recursive=True):
               text = open(path, encoding='utf-8').read()
               if 'AppCompat' not in text:
                   continue
@@ -81,7 +101,7 @@ jobs:
                   print(path, ': theme references fixed')
 
           existing_styles = set()
-          for path in glob.glob('project/**/res/values*/*.xml', recursive=True):
+          for path in glob.glob(root + '/**/res/values*/*.xml', recursive=True):
               for m in re.finditer(r'<style\s+name="([^"]+)"', open(path, encoding='utf-8').read()):
                   existing_styles.add(m.group(1))
           candidates = [
@@ -98,7 +118,7 @@ jobs:
               f'    <style name="{n}" parent="{p}"/>\n'
               for n, p in candidates if n not in existing_styles)
           if body:
-              sp = 'project/app/src/main/res/values/p6_fallback_styles.xml'
+              sp = os.path.join(root, 'app/src/main/res/values/p6_fallback_styles.xml')
               os.makedirs(os.path.dirname(sp), exist_ok=True)
               open(sp, 'w', encoding='utf-8').write('<resources>\n' + body + '</resources>\n')
               print('fallback styles written for missing ones only')
@@ -119,10 +139,13 @@ jobs:
           print('=== FIX STEP DONE ===')
           EOF
 
-      - name: Build APK (VERSION 15)
+      - name: Build APK (VERSION 16)
         run: |
           cd project
-          echo '===== BUILD STEP VERSION 15 ====='
+          ROOT=$(find . -name 'settings.gradle*' | head -1 | xargs dirname)
+          echo "PROJECT ROOT: $ROOT"
+          cd "$ROOT"
+          echo '===== BUILD STEP VERSION 16 ====='
           set +e
           if [ -x gradlew ]; then ./gradlew assembleDebug; else gradle assembleDebug; fi
           GR=$?
@@ -137,4 +160,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: p6-sequencer-apk
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: project/**/app/build/outputs/apk/debug/app-debug.apk
